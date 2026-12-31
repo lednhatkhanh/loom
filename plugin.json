@@ -1,7 +1,7 @@
 {
   "name": "loom",
   "displayName": "Loom",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Solo-dev Antigravity delivery workflow plugin with opt-in git/GitHub PreToolUse guardrails, deterministic review bundling, and fresh-context diff review.",
   "author": {
     "name": "Khanh Le",
