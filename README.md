@@ -13,7 +13,7 @@ Loom ships **zero global `rules/AGENTS.md`** and **zero global `hooks.json`**. N
 | **`mold`** | Stack scaffolding, `mold-auditor`, and infra/DB/Docker hooks. | Runs alongside Loom. See Coexistence with `mold` below. |
 | **`loom`** | `.agents/workflow.json`, `"loom-git-guard"`, `hooks/review_bundle.py`, `agents/loom-reviewer.md`, `loom-work`, `loom-review`, PR format, and doc-sync invariants. | Never wraps `/egm:egm-*`, reserves "Goldfish" for EGM document review, and leaves release checklists in repo `AGENTS.md` / CI. |
 
-## Install
+## Install (Zero-Command UX)
 
 Symlink the repository into Antigravity's global plugin directory:
 
@@ -21,21 +21,27 @@ Symlink the repository into Antigravity's global plugin directory:
 ln -s /Users/klausle/workspace/loom ~/.gemini/config/plugins/loom
 ```
 
-Reload Antigravity or start a new session to discover `loom-work`, `loom-review`, and `loom-reviewer`.
+Reload Antigravity or start a new session. You never need to invoke `/loom-work`, `/loom-review`, or type CLI commands manually — just talk naturally:
+- *"Set up Loom in this repo"* → automatically runs `git_guard.py --init --auto-verify --update-agents-md`, detects your `verify` command, and checks GitHub branch rulesets.
+- *"Fix the auth bug and open a PR"* or *"Implement Phase 1 of docs/designs/foo.md"* → in opted-in repos, activates `loom-work` + `loom-review` automatically.
+- *"Review my branch diff before PR"* → runs `loom-review` automatically in any repo (zero-config read-only when not opted in).
 
-## Opt-In a Repository
+## Under the Hood (`git_guard.py --init`)
 
-Run the deterministic initializer from any GitHub repository:
+Antigravity runs this automatically when you opt a repo in; you can also invoke it directly:
 
 ```bash
-python3 ~/.gemini/config/plugins/loom/hooks/git_guard.py --init
+python3 ~/.gemini/config/plugins/loom/hooks/git_guard.py --init --auto-verify --update-agents-md
 ```
 
 Optional flags:
 - `--cwd <dir>` — target another repository path
 - `--policy pr-only|direct-allowed` — branch policy for starter `.agents/workflow.json` (default: `pr-only`)
+- `--auto-verify` — auto-detect a stack-appropriate `verify` command (Moon, pnpm/npm, Rust, Go, `scripts/check.sh`, Python unittest)
+- `--verify "<cmd>"` — set an explicit `verify` command string
+- `--update-agents-md` — idempotently append the `<= 3`-line auto-activation pointer to `AGENTS.md` (enforcing Antigravity's `24,000`-byte cap)
 
-This merges `"loom-git-guard"` into `.agents/hooks.json` without removing existing `Stop`, `PostToolUse`, or other `PreToolUse` entries, creates starter `.agents/workflow.json` (`schema_version: 1`) if absent, appends `*_DRIFT_REPORT.md` to `.gitignore`, and prints the `<= 3`-line `AGENTS.md` pointer plus a read-only solo-safe GitHub ruleset check command.
+This merges `"loom-git-guard"` into `.agents/hooks.json` without removing existing `Stop`, `PostToolUse`, or other `PreToolUse` entries, creates starter `.agents/workflow.json` (`schema_version: 1`) if absent, appends `*_DRIFT_REPORT.md` to `.gitignore`, updates/prints the `<= 3`-line `AGENTS.md` pointer, and prints a read-only solo-safe GitHub ruleset check command.
 
 ## Machine-Read Config (`.agents/workflow.json`)
 
