@@ -414,6 +414,83 @@ class GitGuardTests(unittest.TestCase):
             res = git_guard.evaluate_command(safe, str(repo))
             self.assertEqual(res["decision"], "allow", f"Expected allow for: {safe}, got {res}")
 
+    def test_init_auto_verify_and_update_agents_md(self) -> None:
+        # Rust repo with --auto-verify and --update-agents-md
+        rust_repo = _init_repo(self.base / "rust-auto", "main", workflow_cfg=None)
+        (rust_repo / "Cargo.toml").write_text('[package]\nname = "demo"\n', encoding="utf-8")
+        (rust_repo / "AGENTS.md").write_text("# Existing Guidelines\n", encoding="utf-8")
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(HOOK_PATH),
+                "--init",
+                "--cwd",
+                str(rust_repo),
+                "--auto-verify",
+                "--update-agents-md",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        wf = json.loads((rust_repo / ".agents" / "workflow.json").read_text(encoding="utf-8"))
+        self.assertIn("cargo clippy", wf["verify"])
+        agents_text = (rust_repo / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("# Existing Guidelines", agents_text)
+        self.assertIn("## Loom Workflow", agents_text)
+        self.assertIn("Do not wait for the user to name a Loom skill", agents_text)
+
+        # Idempotent second run does not duplicate the section
+        proc2 = subprocess.run(
+            [
+                sys.executable,
+                str(HOOK_PATH),
+                "--init",
+                "--cwd",
+                str(rust_repo),
+                "--auto-verify",
+                "--update-agents-md",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.assertEqual(proc2.returncode, 0, proc2.stderr)
+        self.assertEqual((rust_repo / "AGENTS.md").read_text(encoding="utf-8").count("## Loom Workflow"), 1)
+
+        # Moon monorepo auto-detects moon run :verify-fast; explicit --verify overrides
+        moon_repo = _init_repo(self.base / "moon-auto", "main", workflow_cfg=None)
+        (moon_repo / ".moon").mkdir()
+        (moon_repo / ".moon" / "workspace.yml").write_text("projects: []\n", encoding="utf-8")
+        self.assertEqual(git_guard._detect_verify_command(str(moon_repo)), "moon run :verify-fast")
+
+        custom_repo = _init_repo(self.base / "custom-verify", "main", workflow_cfg=None)
+        (custom_repo / "AGENTS.md").write_text("x" * 23950, encoding="utf-8")
+        proc3 = subprocess.run(
+            [
+                sys.executable,
+                str(HOOK_PATH),
+                "--init",
+                "--cwd",
+                str(custom_repo),
+                "--verify",
+                "make check",
+                "--update-agents-md",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.assertEqual(proc3.returncode, 0)
+        self.assertIn("24000-byte", proc3.stderr)
+        self.assertEqual(
+            json.loads((custom_repo / ".agents" / "workflow.json").read_text(encoding="utf-8"))["verify"],
+            "make check",
+        )
+        self.assertNotIn("## Loom Workflow", (custom_repo / "AGENTS.md").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

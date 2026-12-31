@@ -1,15 +1,16 @@
 {
   "name": "loom",
   "displayName": "Loom",
-  "version": "1.0.0",
-  "description": "Solo-dev Antigravity delivery workflow plugin with opt-in git/GitHub PreToolUse guardrails, deterministic review bundling, and fresh-context diff review.",
+  "version": "1.0.1",
+  "description": "Zero-command solo-dev Antigravity delivery workflow plugin with opt-in git/GitHub PreToolUse guardrails, deterministic review bundling, and fresh-context diff review.",
   "author": {
     "name": "Khanh Le",
     "url": "https://github.com/lednhatkhanh"
   },
   "repository": "https://github.com/lednhatkhanh/loom",
   "suggestedPrompts": [
-    "Implement this task or EGM spec phase with loom-work",
-    "Run a fresh-context diff review with loom-review"
+    "Set up Loom workflow and git guardrails in this repo",
+    "Implement this bug fix, feature, or EGM spec phase and open a PR",
+    "Review my current branch diff before opening a PR"
   ]
 }

@@ -1470,6 +1470,14 @@ def _detect_default_branch_for_init(repo_root: str) -> str:
     return "main"
 
 
+AGENTS_MD_MAX_BYTES = 24_000
+AGENTS_MD_POINTER = (
+    "## Loom Workflow\n"
+    "Automatically apply `loom-work` for implementation/PR tasks and `loom-review` before opening PRs (config: `.agents/workflow.json`, hooks: `.agents/hooks.json`).\n"
+    "Do not wait for the user to name a Loom skill, and do not duplicate `.agents/workflow.json`'s `verify` command here.\n"
+)
+
+
 def _detect_github_slug(repo_root: str) -> Optional[str]:
     url = _run_git(["remote", "get-url", "origin"], repo_root)
     if not url:
@@ -1478,7 +1486,66 @@ def _detect_github_slug(repo_root: str) -> Optional[str]:
     return m.group(1) if m else None
 
 
-def run_init(cwd: str, policy: str) -> int:
+def _detect_verify_command(repo_root: str) -> Optional[str]:
+    root = Path(repo_root)
+    if (root / ".moon" / "workspace.yml").is_file():
+        return "moon run :verify-fast"
+    pkg_json = root / "package.json"
+    if pkg_json.is_file():
+        try:
+            pkg = json.loads(pkg_json.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pkg = {}
+        scripts = pkg.get("scripts") if isinstance(pkg, dict) else None
+        if isinstance(scripts, dict):
+            runner = "pnpm" if ((root / "pnpm-lock.yaml").is_file() or (root / "pnpm-workspace.yaml").is_file()) else "npm run"
+            if isinstance(scripts.get("verify:fast"), str):
+                return f"{runner} verify:fast"
+            if isinstance(scripts.get("verify"), str):
+                return f"{runner} verify"
+    if (root / "Cargo.toml").is_file():
+        return "cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --lib --bins"
+    if (root / "go.mod").is_file():
+        return "go test ./..."
+    check_sh = root / "scripts" / "check.sh"
+    if check_sh.is_file() and os.access(check_sh, os.X_OK):
+        return "./scripts/check.sh"
+    if (root / "hooks").is_dir() and any((root / "hooks").glob("test_*.py")):
+        return "python3 -m unittest discover -s hooks -p 'test_*.py' -v"
+    if (root / "tests").is_dir() and any((root / "tests").glob("test_*.py")):
+        return "python3 -m unittest discover -s tests -p 'test_*.py' -v"
+    return None
+
+
+def _update_agents_md(repo_root: str) -> None:
+    agents_md = Path(repo_root) / "AGENTS.md"
+    if agents_md.exists():
+        existing = agents_md.read_text(encoding="utf-8")
+        if "## Loom Workflow" in existing or ".agents/workflow.json" in existing:
+            print(f"[loom] preserved existing Loom pointer in {agents_md}")
+            return
+        sep = "" if not existing else ("\n" if existing.endswith("\n\n") else ("\n\n" if existing.endswith("\n") else "\n\n"))
+        updated = existing + sep + AGENTS_MD_POINTER
+        if len(updated.encode("utf-8")) > AGENTS_MD_MAX_BYTES:
+            print(
+                f"[loom] warning: skipped updating {agents_md} (would exceed {AGENTS_MD_MAX_BYTES}-byte Antigravity cap).",
+                file=sys.stderr,
+            )
+            return
+        agents_md.write_text(updated, encoding="utf-8")
+        print(f"[loom] appended Loom pointer to {agents_md}")
+    else:
+        agents_md.write_text(AGENTS_MD_POINTER, encoding="utf-8")
+        print(f"[loom] created {agents_md} with Loom pointer")
+
+
+def run_init(
+    cwd: str,
+    policy: str,
+    verify: Optional[str] = None,
+    auto_verify: bool = False,
+    update_agents_md: bool = False,
+) -> int:
     target = os.path.abspath(cwd or os.getcwd())
     if not os.path.isdir(target):
         print(f"[loom] error: directory does not exist: {target}", file=sys.stderr)
@@ -1524,15 +1591,18 @@ def run_init(cwd: str, policy: str) -> int:
     default_branch = _detect_default_branch_for_init(repo_root)
     if not workflow_path.exists():
         protected = ["main", "master"] if default_branch in ("main", "master") else [default_branch]
+        resolved_verify = verify if verify is not None else (_detect_verify_command(repo_root) if auto_verify else None)
         starter = {
             "schema_version": 1,
             "branch_policy": policy,
             "protected_branches": protected,
             "default_branch": default_branch,
-            "verify": None,
+            "verify": resolved_verify,
         }
         workflow_path.write_text(json.dumps(starter, indent=2) + "\n", encoding="utf-8")
         print(f"[loom] created {workflow_path}")
+        if resolved_verify:
+            print(f"[loom] configured verify command: {resolved_verify}")
     else:
         print(f"[loom] preserved existing {workflow_path}")
 
@@ -1557,10 +1627,11 @@ def run_init(cwd: str, policy: str) -> int:
         )
         print("[loom] note: keep `mold-auditor` on demand via `mold-audit` (whole-repository stack auditor).")
 
-    print("\n--- Add this <= 3-line pointer to AGENTS.md ---")
-    print("## Loom Workflow")
-    print("Follow `.agents/workflow.json` with `loom-work` and `loom-review` (enforced by `.agents/hooks.json`).")
-    print("Do not duplicate the `verify` finish-gate command from `.agents/workflow.json` here.")
+    if update_agents_md:
+        _update_agents_md(repo_root)
+    else:
+        print("\n--- Add this <= 3-line pointer to AGENTS.md ---")
+        print(AGENTS_MD_POINTER.rstrip("\n"))
 
     slug = _detect_github_slug(repo_root) or "{owner}/{repo}"
     print("\n--- Read-only solo-safe GitHub ruleset check (403/404 informational) ---")
@@ -1625,10 +1696,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default="pr-only",
         help="Starter branch_policy for --init (default: pr-only).",
     )
+    parser.add_argument(
+        "--verify",
+        default=None,
+        help="Optional verify command string to write into starter .agents/workflow.json during --init.",
+    )
+    parser.add_argument(
+        "--auto-verify",
+        action="store_true",
+        help="Auto-detect a stack-appropriate verify command for starter .agents/workflow.json during --init.",
+    )
+    parser.add_argument(
+        "--update-agents-md",
+        action="store_true",
+        help="Idempotently append the <= 3-line Loom Workflow pointer to AGENTS.md during --init.",
+    )
     args = parser.parse_args(argv)
 
     if args.init:
-        return run_init(args.cwd, args.policy)
+        return run_init(
+            args.cwd,
+            args.policy,
+            verify=args.verify,
+            auto_verify=args.auto_verify,
+            update_agents_md=args.update_agents_md,
+        )
     if args.check is not None:
         result = evaluate_command(args.check, args.cwd or os.getcwd())
         print(json.dumps(result))

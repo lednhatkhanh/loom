@@ -1,17 +1,23 @@
 ---
 name: loom-work
-description: Solo-dev delivery workflow for implementing bugs, features, and EGM spec phases with risk-based Fast Path, fresh-context review, and PR creation.
+description: >-
+  Solo-dev delivery workflow with risk-based Fast Path, fresh-context diff review,
+  and PR creation. Use proactively in repos with .agents/workflow.json for any bug fix,
+  feature, docs update, PR, or EGM spec phase — and whenever the user asks to ship a PR,
+  implement an EGM design spec, or enable/opt a repo into Loom (even without naming Loom).
 ---
 
 # Loom Work (`loom-work`)
 
-Daily GitHub delivery workflow composing with `egm`, `github`, and `mold`.
+Zero-command GitHub delivery workflow composing with `egm`, `github`, and `mold`. Users should never have to invoke `/loom-work` or type `git_guard.py --init` manually.
 
-## 1. Opt-In & Repo State Check
+## 1. Automatic Opt-In & Repo State Check
 
 1. Check for `.agents/workflow.json` at the git repo root.
-   - If absent and `loom-work` was not explicitly invoked, stay silent.
-   - If absent and explicitly invoked, do **not** write `.agents/` files automatically; offer either running `python3 ~/.gemini/config/plugins/loom/hooks/git_guard.py --init` or running a no-config branch/review flow.
+   - **If present:** Activate automatically for any implementation, bug-fix, docs, PR, or EGM spec task — never wait for the user to name a Loom skill.
+   - **If the user asks to set up, enable, or opt this repo into Loom** (e.g., *"set up loom here"*, *"enable git guardrails"*): infer policy (`pr-only` default for GitHub repos, `direct-allowed` for solo experiments) and run `python3 ~/.gemini/config/plugins/loom/hooks/git_guard.py --init --auto-verify --update-agents-md` directly on their behalf (zero manual CLI commands or `AGENTS.md` copy-pasting). Report the created/preserved files, detected `verify` command, and read-only GitHub ruleset status (`gh api`).
+   - **If absent and the user asks to ship a PR or implement an EGM spec phase:** Run the zero-config branch, review, and PR flow without writing `.agents/` files silently; offer one-click opt-in via `ask_question` only when persistent hooks/guardrails would help.
+   - **If absent and the task is a small ad-hoc local edit with no PR/spec/Loom request:** Stay silent so non-opted-in repos remain untouched.
 2. If currently on a non-default branch in a GitHub-backed repo, check whether its PR is already merged (`gh pr view --json state` — never chain `gh` and `git` in one shell command). If merged, offer switching back to `default_branch` and pulling before starting new work.
 
 ## 2. Scope & Risk Classification

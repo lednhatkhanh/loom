@@ -1,11 +1,15 @@
 ---
 name: loom-review
-description: Run deterministic verification and diff bundling followed by fresh-context code diff review with severity normalization and a 2-loop fix cap.
+description: >-
+  Deterministic verification and diff bundling followed by fresh-context code diff review
+  with severity normalization and a 2-loop fix cap. Use automatically before opening a PR
+  in Loom repos, or whenever the user asks to review local changes, a branch, or a diff
+  before merging (even without naming Loom).
 ---
 
 # Loom Review (`loom-review`)
 
-Deterministic bundling plus fresh-context diff review on the checked-out branch or working tree. Works both in opted-in repos and zero-config read-only on non-opted-in repos (writing zero `.agents/` files).
+Zero-command deterministic bundling plus fresh-context diff review on the checked-out branch or working tree. Activates automatically before PR creation in opted-in repos and on natural review requests (e.g., *"review my diff"*, *"check this branch before PR"*) in any repo, writing zero `.agents/` files.
 
 ## 1. Pre-Checks
 
